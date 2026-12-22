@@ -1,0 +1,984 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<!-- page lock: this app may only talk to GitHub's API, nowhere else -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src https://api.github.com; base-uri 'none'; object-src 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Renewals">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="theme-color" content="#0b1016">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-180.png">
+<link rel="manifest" href="manifest.json">
+<title>Renewals &amp; Reminders</title>
+<style>
+  :root {
+    color-scheme: dark;
+    --bg: #0f141a; --card: #1a212b; --card2: #222b36; --input: #121820; --head: #0b1016;
+    --text: #e6ebf1; --muted: #9aa5b1; --faint: #56616d; --line: #2d3743; --dash: #4a5562;
+    --blue: #3b82f6; --red: #e5534b; --redbg: #3a1d1f; --amber: #e8ad45; --amberbg: #3a2f17;
+    --green: #3fb168; --greenbg: #16301f; --grey: #7d8793; --greybg: #2a323d;
+    --evred: #d73a3a; --evamber: #f0a92e; --evgreen: #2f8f4e;
+  }
+  * { box-sizing: border-box; }
+  a { color: #7cb3ff; }
+  body { margin: 0; font-family: "Segoe UI", Arial, sans-serif; background: var(--bg); color: var(--text); font-size: 15px; }
+  header { background: var(--head); border-bottom: 1px solid var(--line); color: #fff; padding: 18px 24px; display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+  header h1 { margin: 0; font-size: 22px; font-weight: 600; flex: 1; }
+  header small { display: block; font-size: 13px; opacity: .75; font-weight: 400; }
+  main { max-width: 1400px; margin: 0 auto; padding: 20px; }
+  button { font: inherit; cursor: pointer; border-radius: 8px; border: 1px solid var(--line); background: var(--card2); padding: 8px 14px; color: var(--text); }
+  button:hover { filter: brightness(1.15); }
+  .primary { background: var(--blue); color: #fff; border-color: var(--blue); font-weight: 600; }
+  .big { font-size: 16px; padding: 11px 20px; }
+  .danger { color: var(--red); border-color: #6b2a2a; }
+  .syncbtn { background: transparent; border-color: var(--line); color: var(--muted); font-size: 13.5px; padding: 7px 12px; }
+  .syncbtn.ok { color: var(--green); } .syncbtn.warn { color: var(--amber); border-color: #6b5420; } .syncbtn.bad { color: var(--red); border-color: #6b2a2a; }
+  .ghost { background: transparent; border-color: rgba(255,255,255,.4); color: #fff; }
+
+  .summary { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-bottom: 16px; }
+  .tile { background: var(--card); border-radius: 12px; padding: 14px 16px; border: 2px solid transparent; cursor: pointer; text-align: left; }
+  .tile b { display: block; font-size: 28px; }
+  .tile.over b { color: var(--red); } .tile.soon b { color: var(--amber); } .tile.ok b { color: var(--green); }
+  .tile.active { border-color: var(--blue); }
+
+  .toolbar { display: flex; gap: 10px; margin-bottom: 14px; flex-wrap: wrap; }
+  .toolbar input, .toolbar select { font: inherit; padding: 8px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--input); color: var(--text); }
+  .toolbar input { flex: 1; min-width: 200px; }
+
+  .banner { background: var(--amberbg); border: 1px solid #6b5420; padding: 10px 14px; border-radius: 10px; margin-bottom: 14px; display: none; }
+
+  .item { background: var(--card); border-radius: 12px; padding: 14px 16px; margin-bottom: 10px; display: grid;
+          grid-template-columns: 6px 1fr auto; gap: 14px; align-items: center; box-shadow: 0 1px 3px rgba(0,0,0,.4); }
+  .bar { width: 6px; height: 100%; border-radius: 4px; }
+  .item.over .bar { background: var(--red); } .item.soon .bar { background: var(--amber); }
+  .item.ok .bar { background: var(--green); } .item.once .bar { background: var(--grey); }
+  .item h3 { margin: 0 0 4px; font-size: 17px; }
+  .meta { color: var(--muted); font-size: 13.5px; display: flex; gap: 14px; flex-wrap: wrap; }
+  .tag { background: var(--greybg); border-radius: 20px; padding: 1px 10px; font-size: 12.5px; color: var(--text); }
+  .pill { display: inline-block; border-radius: 20px; padding: 3px 12px; font-size: 13.5px; font-weight: 600; margin-bottom: 6px; }
+  .over .pill { background: var(--redbg); color: var(--red); } .soon .pill { background: var(--amberbg); color: var(--amber); }
+  .ok .pill { background: var(--greenbg); color: var(--green); }
+  .due { font-size: 15px; font-weight: 600; }
+  .right { text-align: right; }
+  .actions { display: flex; gap: 6px; margin-top: 8px; justify-content: flex-end; flex-wrap: wrap; }
+  .actions button { padding: 6px 11px; font-size: 13.5px; }
+  .notes { color: var(--muted); font-size: 13.5px; margin-top: 4px; white-space: pre-wrap; }
+  .empty { text-align: center; color: var(--muted); padding: 50px 20px; background: var(--card); border-radius: 12px; }
+
+  footer { max-width: 980px; margin: 10px auto 40px; padding: 0 20px; color: var(--muted); font-size: 13px; display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+
+  /* dialogs */
+  dialog { background: var(--card); color: var(--text); border: 1px solid var(--line); border-radius: 14px; padding: 0; width: min(560px, 94vw); box-shadow: 0 10px 40px rgba(0,0,0,.6); }
+  dialog::backdrop { background: rgba(0,0,0,.65); }
+  .dlg-head { padding: 16px 20px; border-bottom: 1px solid var(--line); font-size: 18px; font-weight: 600; }
+  .dlg-body { padding: 16px 20px; display: grid; gap: 12px; max-height: 70vh; overflow: auto; }
+  .dlg-foot { padding: 14px 20px; border-top: 1px solid var(--line); display: flex; gap: 8px; justify-content: flex-end; }
+  label { display: grid; gap: 4px; font-size: 14px; font-weight: 600; }
+  label span.hint { font-weight: 400; color: var(--muted); font-size: 12.5px; }
+  input, select, textarea { font: inherit; padding: 9px 11px; border: 1px solid var(--line); border-radius: 8px; font-weight: 400; width: 100%; background: var(--input); color: var(--text); }
+  textarea { min-height: 64px; resize: vertical; }
+  .row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .chips button { border-radius: 20px; padding: 4px 12px; font-size: 13px; background: var(--greybg); color: var(--text); border: none; }
+  .quick { display: flex; gap: 6px; flex-wrap: wrap; }
+  .quick button { font-size: 13px; padding: 5px 10px; }
+  .history { font-size: 13px; color: var(--muted); }
+  .history li { margin: 2px 0; }
+
+  /* tabs */
+  .tabs { display: flex; gap: 6px; margin-bottom: 16px; }
+  .tabs button { border-radius: 20px; padding: 7px 18px; }
+  .tabs button.on { background: var(--blue); color: #fff; border-color: var(--blue); }
+
+  /* calendar */
+  .calwrap { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-items: start; }
+  .calwrap.has-detail { grid-template-columns: minmax(0, 1fr) 300px; }
+  .calwrap:not(.has-detail) .side { display: none; }
+  .cal { background: var(--card); border-radius: 12px; padding: 14px; box-shadow: 0 1px 3px rgba(0,0,0,.4); }
+  .calnav { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
+  .calnav h2 { margin: 0 auto 0 0; font-size: 20px; }
+  .calnav button { padding: 6px 12px; }
+  .grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); border-top: 1px solid var(--line); border-left: 1px solid var(--line); }
+  .dow { font-size: 12px; font-weight: 600; color: var(--muted); text-align: center; padding: 6px 0; border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); background: var(--card2); }
+  .day { min-height: 110px; border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); padding: 5px; cursor: pointer; position: relative; }
+  .day:hover { background: var(--card2); }
+  .day.other { background: var(--input); color: var(--faint); }
+  .day .num { font-size: 13px; font-weight: 600; display: inline-block; width: 24px; height: 24px; line-height: 24px; text-align: center; border-radius: 50%; }
+  .day.today .num { background: var(--blue); color: #fff; }
+  .ev { display: block; font: inherit; font-size: 13.5px; font-weight: 600; line-height: 1.3; border-radius: 6px; padding: 4px 7px; margin-top: 4px; white-space: normal; word-break: break-word; cursor: pointer; border: none; width: 100%; text-align: left; }
+  .ev.over { background: var(--evred); color: #fff; } .ev.soon { background: var(--evamber); color: #1a1205; }
+  .ev.ok { background: var(--evgreen); color: #fff; }
+  .ev.future { background: transparent; color: var(--muted); font-weight: 400; border: 1px dashed var(--dash); }
+  .ev.done { background: var(--greybg); color: var(--muted); font-weight: 400; text-decoration: line-through; }
+  .legend { display: flex; gap: 14px; flex-wrap: wrap; font-size: 12.5px; color: var(--muted); margin-top: 10px; }
+  .legend i { display: inline-block; width: 12px; height: 12px; border-radius: 3px; vertical-align: -1px; margin-right: 4px; }
+  .side { background: var(--card); border-radius: 12px; padding: 14px; box-shadow: 0 1px 3px rgba(0,0,0,.4); }
+  .side h3 { margin: 0 0 10px; font-size: 16px; }
+  .side h4 { margin: 14px 0 6px; font-size: 13px; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+  .up { display: flex; gap: 10px; padding: 8px; border-radius: 8px; cursor: pointer; align-items: center; }
+  .up:hover { background: var(--card2); }
+  .up .dot { width: 10px; height: 10px; border-radius: 50%; flex: none; }
+  .up.over .dot { background: var(--red); } .up.soon .dot { background: var(--evamber); } .up.ok .dot { background: var(--green); }
+  .up b { display: block; font-size: 14px; }
+  .up small { color: var(--muted); }
+  .up.over small { color: var(--red); font-weight: 600; }
+  .dinfo { display: grid; gap: 6px; font-size: 14px; }
+  .dinfo .pill { margin: 0; }
+  .noteview { margin-top: 6px; padding: 10px; border-radius: 8px; background: var(--input); border: 1px solid var(--line); white-space: pre-wrap; font-size: 14px; min-height: 44px; }
+  .noteview.empty { color: var(--faint); font-style: italic; }
+  .dbtns { display: grid; gap: 6px; margin-top: 12px; }
+  .donecheck { display: flex; gap: 8px; align-items: center; font-weight: 400; font-size: 14px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--input); cursor: pointer; }
+  .donecheck input { width: 18px; height: 18px; margin: 0; flex: none; cursor: pointer; }
+  button:disabled { opacity: .4; cursor: not-allowed; filter: none; }
+  .ev.sel { outline: 3px solid var(--blue); outline-offset: 1px; }
+
+  @media (max-width: 1000px) { .calwrap, .calwrap.has-detail { grid-template-columns: minmax(0, 1fr); } }
+  /* KIV tab */
+  .kivadd { display: flex; gap: 8px; margin-bottom: 14px; }
+  .kivadd input { flex: 1; font-size: 15px; }
+  .kiv { background: var(--card); border-radius: 12px; padding: 14px 16px; margin-bottom: 10px; display: flex; gap: 14px; align-items: flex-start; box-shadow: 0 1px 3px rgba(0,0,0,.4); }
+  .kiv h3 { margin: 0 0 4px; font-size: 16px; }
+  .kiv .k-main { flex: 1; min-width: 0; }
+  .kiv small { color: var(--faint); }
+  .kiv .actions { margin-top: 0; }
+  @media (max-width: 640px) {
+    header { padding: 12px 14px; gap: 8px; } header h1 { font-size: 18px; flex-basis: 100%; } header small { display: none; }
+    header .big { font-size: 15px; padding: 8px 14px; margin-left: auto; }
+    main { padding: 12px 8px; } .cal { padding: 6px; } .calnav { flex-wrap: wrap; } .calnav h2 { font-size: 17px; flex-basis: 100%; margin-bottom: 4px; }
+    .calnav button { flex: 1; } .day { padding: 2px; } .dow { font-size: 11px; }
+    .ev { hyphens: auto; } .tabs button { padding: 7px 12px; }
+    .day { min-height: 64px; } .ev { font-size: 10.5px; padding: 2px 3px; }
+    .item { grid-template-columns: 6px 1fr; }
+    .item .right { grid-column: 2; text-align: left; }
+    .actions { justify-content: flex-start; }
+    .row { grid-template-columns: 1fr; }
+  }
+  @media print {
+    :root { color-scheme: light; --bg: #fff; --card: #fff; --card2: #f4f6f9; --input: #fafbfc; --text: #1d2733; --muted: #555; --line: #ccc; --greybg: #eee; }
+    header button, .toolbar, .actions, footer, .summary, .banner { display: none !important; }
+    body { background: #fff; } .item { box-shadow: none; border: 1px solid #ccc; break-inside: avoid; }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>Renewals &amp; Reminders <small>Never miss a due date: servicing, renewals, licences</small></h1>
+  <button class="syncbtn" id="syncBtn" title="Sync between your devices">☁ Set up sync</button>
+  <button class="primary big" id="addBtn">+ Add item</button>
+</header>
+
+<main>
+  <div class="banner" id="backupBanner"></div>
+
+  <div class="tabs">
+    <button id="tabCal" class="on">📅 Calendar</button>
+    <button id="tabKiv">📝 KIV</button>
+    <button id="tabList">☰ All items</button>
+  </div>
+
+  <div id="calView" class="calwrap">
+    <div class="cal">
+      <div class="calnav">
+        <h2 id="calTitle"></h2>
+        <button id="prevM">‹ Prev</button>
+        <button id="todayM">Today</button>
+        <button id="nextM">Next ›</button>
+      </div>
+      <div class="grid" id="calGrid"></div>
+      <div class="legend">
+        <span><i style="background:var(--evred)"></i>Overdue</span>
+        <span><i style="background:var(--evamber)"></i>Due soon</span>
+        <span><i style="background:var(--evgreen)"></i>Upcoming</span>
+        <span><i style="background:var(--greybg)"></i><s>Done</s></span>
+      </div>
+      <p style="color:var(--muted);font-size:13px;margin:8px 0 0">Tip: click an empty day to add an item on that date. Click an item to mark it done or change its date.</p>
+    </div>
+    <div class="side" id="side">
+      <div id="detail">
+        <button id="backBtn" style="margin-bottom:10px">✕ Close</button>
+        <h3 id="dTitle" style="font-size:18px"></h3>
+        <div id="dInfo" class="dinfo"></div>
+        <div style="margin-top:14px;display:flex;align-items:center;gap:8px">
+          <b style="font-size:14px;flex:1">Notes</b>
+          <button id="noteEdit" style="padding:4px 10px;font-size:13px">✏ Edit notes</button>
+        </div>
+        <div id="noteView" class="noteview"></div>
+        <div id="noteEditor" style="display:none">
+          <textarea id="dNotes" style="min-height:120px;margin-top:6px"></textarea>
+          <div style="display:flex;gap:6px;margin-top:6px;justify-content:flex-end">
+            <button id="noteCancel">Cancel</button>
+            <button class="primary" id="noteSave">Save notes</button>
+          </div>
+        </div>
+        <div class="dbtns">
+          <label class="donecheck" id="doneCheckRow"><input type="checkbox" id="doneCheck"> Yes, this has been done</label>
+          <button class="primary" id="pickDone" disabled>✓ Mark done</button>
+          <button id="pickEdit">✏ Edit / change date</button>
+          <button class="danger" id="pickUndo">↶ Undo done</button>
+        </div>
+        <div id="dHist"></div>
+      </div>
+    </div>
+  </div>
+
+  <div id="kivView" style="display:none">
+    <p style="color:var(--muted);margin:0 0 10px">Things to keep in view. They are not on the calendar until you give them a date.</p>
+    <div class="kivadd">
+      <input id="kivName" placeholder="Type something to keep in view, e.g. Look into a new folding machine">
+      <button class="primary" id="kivAddBtn">+ Add</button>
+    </div>
+    <div id="kivList"></div>
+  </div>
+
+  <div id="listView" style="display:none">
+  <div class="summary">
+    <button class="tile over" data-f="over"><b id="cOver">0</b>Overdue</button>
+    <button class="tile soon" data-f="soon"><b id="cSoon">0</b>Due soon</button>
+    <button class="tile ok" data-f="ok"><b id="cOk">0</b>All good</button>
+  </div>
+
+  <div class="toolbar">
+    <input id="search" placeholder="Search by name, vendor or notes…">
+    <select id="catFilter"><option value="">All categories</option></select>
+    <button id="showAll">Show all</button>
+  </div>
+
+  <div id="list"></div>
+  </div>
+</main>
+
+
+<footer>
+  <span id="saveWhere">Saved on this device only.</span>
+  <button id="exportBtn">⬇ Save backup file</button>
+  <button id="importBtn">⬆ Restore from backup</button>
+  <button onclick="window.print()">🖨 Print list</button>
+  <input type="file" id="importFile" accept=".json" hidden>
+</footer>
+
+<!-- Sync dialog -->
+<dialog id="syncDlg">
+  <div class="dlg-head">☁ Sync between your devices</div>
+  <div class="dlg-body" id="syncOff">
+    <p style="margin:0">Paste your sync key (the GitHub token that starts with <b>github_pat_</b>). You only do this once on each device.</p>
+    <label>Sync key
+      <input id="tokenIn" type="password" autocomplete="off" spellcheck="false" placeholder="github_pat_...">
+    </label>
+    <div id="syncMsg" style="font-size:14px"></div>
+  </div>
+  <div class="dlg-body" id="syncOn">
+    <p style="margin:0" id="syncState"></p>
+    <p style="margin:0;color:var(--muted);font-size:13.5px">Changes save to your private storage a few seconds after you make them, and the latest copy is fetched whenever you open the app.</p>
+  </div>
+  <div class="dlg-foot">
+    <button type="button" class="danger" id="disconnectBtn" style="margin-right:auto">Disconnect this device</button>
+    <button type="button" onclick="$('syncDlg').close()">Close</button>
+    <button type="button" id="syncNowBtn">↻ Sync now</button>
+    <button type="button" class="primary" id="connectBtn">Connect</button>
+  </div>
+</dialog>
+
+<!-- KIV edit dialog -->
+<dialog id="kivDlg">
+  <form method="dialog" id="kivForm">
+    <div class="dlg-head">Edit KIV item</div>
+    <div class="dlg-body">
+      <label>What is it?
+        <input id="kName" required>
+      </label>
+      <label>Notes <span class="hint">optional</span>
+        <textarea id="kNotes" style="min-height:120px"></textarea>
+      </label>
+    </div>
+    <div class="dlg-foot">
+      <button type="button" class="danger" id="kivDelete" style="margin-right:auto">Delete</button>
+      <button type="button" onclick="$('kivDlg').close()">Cancel</button>
+      <button type="submit" class="primary">Save</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- Add / edit dialog -->
+<dialog id="editDlg">
+  <form method="dialog" id="editForm">
+    <div class="dlg-head" id="editTitle">Add item</div>
+    <div class="dlg-body">
+      <div id="templateBox">
+        <label>Quick start <span class="hint">Tap one to fill in the form, then adjust</span></label>
+        <div class="chips" id="templates"></div>
+      </div>
+      <label>What is it?
+        <input id="fName" required placeholder="e.g. Aircon servicing – office">
+      </label>
+      <div class="row">
+        <label>Category
+          <input id="fCat" list="catList" placeholder="e.g. Maintenance">
+          <datalist id="catList"></datalist>
+        </label>
+        <label>Next due date
+          <input id="fDue" type="date" required>
+        </label>
+      </div>
+      <div class="row">
+        <label>How often?
+          <select id="fRepeat">
+            <option value="0">Only once (no repeat)</option>
+            <option value="1">Every month</option>
+            <option value="3">Every 3 months</option>
+            <option value="4">Every 4 months</option>
+            <option value="6">Every 6 months</option>
+            <option value="12">Every year</option>
+            <option value="24">Every 2 years</option>
+            <option value="36">Every 3 years</option>
+            <option value="60">Every 5 years</option>
+            <option value="120">Every 10 years</option>
+          </select>
+        </label>
+        <label>Warn me
+          <select id="fWarn">
+            <option value="7">1 week before</option>
+            <option value="14">2 weeks before</option>
+            <option value="30">1 month before</option>
+            <option value="60">2 months before</option>
+            <option value="90">3 months before</option>
+          </select>
+        </label>
+      </div>
+      <div class="row">
+        <label>Vendor / who to call <span class="hint">optional</span>
+          <input id="fVendor" placeholder="e.g. ABC Aircon, 6123 4567">
+        </label>
+        <label>Usual cost <span class="hint">optional</span>
+          <input id="fCost" placeholder="e.g. $180">
+        </label>
+      </div>
+      <label>Notes <span class="hint">optional – contract details, account no. Never passwords.</span>
+        <textarea id="fNotes"></textarea>
+      </label>
+      <div id="historyBox"></div>
+    </div>
+    <div class="dlg-foot">
+      <button type="button" class="danger" id="deleteBtn" style="margin-right:auto">Delete</button>
+      <button type="button" id="cancelEdit">Cancel</button>
+      <button type="submit" class="primary">Save</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- Mark done dialog -->
+<dialog id="doneDlg">
+  <form method="dialog" id="doneForm">
+    <div class="dlg-head" id="doneTitle">Mark as done</div>
+    <div class="dlg-body">
+      <label>Date it was done
+        <input id="dDate" type="date" required>
+      </label>
+      <label>Next due date
+        <input id="dNext" type="date">
+        <span class="hint" id="dHint"></span>
+      </label>
+      <div class="quick" id="dQuick"></div>
+      <label>Note for the record <span class="hint">optional – e.g. paid $180, invoice #123</span>
+        <input id="dNote">
+      </label>
+    </div>
+    <div class="dlg-foot">
+      <button type="button" id="cancelDone">Cancel</button>
+      <button type="submit" class="primary">Save</button>
+    </div>
+  </form>
+</dialog>
+
+<script>
+const KEY = 'renewals_v1';
+const BACKUP_KEY = 'renewals_lastBackup';
+
+const TEMPLATES = [
+  { name: 'Aircon servicing', cat: 'Maintenance', rep: 3, warn: 14 },
+  { name: 'Domain renewal', cat: 'IT & Web', rep: 12, warn: 60 },
+  { name: 'Website hosting', cat: 'IT & Web', rep: 12, warn: 30 },
+  { name: 'Microsoft 365 subscription', cat: 'IT & Web', rep: 12, warn: 30 },
+  { name: 'SSL certificate', cat: 'IT & Web', rep: 12, warn: 30 },
+  { name: 'Fire extinguisher check', cat: 'Safety', rep: 12, warn: 30 },
+  { name: 'Office insurance', cat: 'Insurance', rep: 12, warn: 60 },
+  { name: 'Machine servicing', cat: 'Maintenance', rep: 6, warn: 14 },
+  { name: 'Pest control', cat: 'Maintenance', rep: 3, warn: 7 },
+  { name: 'Lease / rental renewal', cat: 'Premises', rep: 24, warn: 90 },
+];
+
+// ---------- data ----------
+function load() {
+  try {
+    const d = JSON.parse(localStorage.getItem(KEY));
+    if (d && Array.isArray(d.items)) return d;
+  } catch (e) {}
+  return null;
+}
+let db = load();
+if (!db) db = { version: 1, items: [] }; // new device: starts empty, sync fills it in
+if (!Array.isArray(db.kiv)) db.kiv = []; // KIV list added 2026-12-21; older data has none
+if (!db.deleted) db.deleted = {};         // id -> time deleted, so deletions sync too
+
+// Every item/KIV entry carries `updated` (ms). save() works out which ones changed since the last
+// save by comparing against a snapshot, stamps them, and records deletions. Sync then merges
+// per item: the newer change wins, so two devices never wipe each other's work.
+const snap = new Map();
+const bare = x => { const { updated, ...rest } = x; return JSON.stringify(rest); };
+function resnap() { snap.clear(); [...db.items, ...db.kiv].forEach(x => snap.set(x.id, bare(x))); }
+resnap();
+function save() {
+  const now = Date.now(), seen = new Set();
+  [...db.items, ...db.kiv].forEach(x => {
+    seen.add(x.id);
+    const b = bare(x);
+    if (snap.get(x.id) !== b) { x.updated = now; snap.set(x.id, b); }
+  });
+  [...snap.keys()].forEach(id => { if (!seen.has(id)) { db.deleted[id] = now; snap.delete(id); } });
+  localStorage.setItem(KEY, JSON.stringify(db));
+  scheduleSync();
+}
+function uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 7); }
+
+// ---------- dates ----------
+function today() { const d = new Date(); d.setHours(0,0,0,0); return d; }
+function parse(s) { const [y,m,d] = s.split('-').map(Number); return new Date(y, m-1, d); }
+function iso(d) { return d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0'); }
+function addMonths(s, n) {
+  const d = parse(s), day = d.getDate();
+  d.setDate(1); d.setMonth(d.getMonth() + n);
+  const last = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate();
+  d.setDate(Math.min(day, last));
+  return iso(d);
+}
+function daysUntil(s) { return Math.round((parse(s) - today()) / 86400000); }
+function nice(s) { return parse(s).toLocaleDateString('en-SG', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }); }
+function repText(n) {
+  if (!n) return 'One-off';
+  if (n === 1) return 'Every month';
+  if (n % 12 === 0) return n === 12 ? 'Every year' : `Every ${n/12} years`;
+  return `Every ${n} months`;
+}
+function status(it) {
+  if (!it.due) return 'finished'; // one-off that has been done
+  const d = daysUntil(it.due);
+  if (d < 0) return 'over';
+  if (d <= it.warn) return 'soon';
+  return 'ok';
+}
+function whenText(d) {
+  if (d < 0) return `Overdue by ${-d} day${d === -1 ? '' : 's'}`;
+  if (d === 0) return 'Due today';
+  if (d === 1) return 'Due tomorrow';
+  if (d < 60) return `Due in ${d} days`;
+  if (d < 730) return `Due in ${Math.round(d / 30.4)} months`;
+  return `Due in ${(d / 365.25).toFixed(1)} years`;
+}
+
+// ---------- render ----------
+let filter = '';
+const $ = id => document.getElementById(id);
+function esc(s) { return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+
+function render() {
+  // items still waiting on a date first (soonest on top), finished one-offs at the bottom
+  const items = [...db.items].sort((a, b) => (a.due || '9999').localeCompare(b.due || '9999'));
+  const counts = { over: 0, soon: 0, ok: 0, finished: 0 };
+  items.forEach(it => counts[status(it)]++);
+  $('cOver').textContent = counts.over; $('cSoon').textContent = counts.soon; $('cOk').textContent = counts.ok;
+  document.querySelectorAll('.tile').forEach(t => t.classList.toggle('active', t.dataset.f === filter));
+
+  // categories
+  const cats = [...new Set(db.items.map(i => i.cat).filter(Boolean))].sort();
+  const cf = $('catFilter'), cur = cf.value;
+  cf.innerHTML = '<option value="">All categories</option>' + cats.map(c => `<option${c===cur?' selected':''}>${esc(c)}</option>`).join('');
+  $('catList').innerHTML = [...new Set([...cats, ...TEMPLATES.map(t => t.cat)])].map(c => `<option value="${esc(c)}">`).join('');
+
+  const q = $('search').value.trim().toLowerCase();
+  const shown = items.filter(it =>
+    (!filter || status(it) === filter) &&
+    (!cf.value || it.cat === cf.value) &&
+    (!q || [it.name, it.vendor, it.notes, it.cat].join(' ').toLowerCase().includes(q)));
+
+  if (!db.items.length) {
+    $('list').innerHTML = `<div class="empty"><p style="font-size:18px">Nothing here yet.</p><p>Click <b>+ Add item</b> to add your first reminder.</p></div>`;
+  } else if (!shown.length) {
+    $('list').innerHTML = `<div class="empty">No items match. <button onclick="clearFilters()">Show all</button></div>`;
+  } else {
+    $('list').innerHTML = shown.map(it => {
+      const st = status(it);
+      if (st === 'finished') {
+        const h = it.history[it.history.length - 1];
+        return `<div class="item once">
+          <div class="bar"></div>
+          <div><h3><s>${esc(it.name)}</s></h3><div class="meta">${it.cat ? `<span class="tag">${esc(it.cat)}</span>` : ''}<span>Completed – done ${nice(h.done)}</span></div></div>
+          <div class="right"><div class="actions"><button onclick="openPick('${it.id}', ${it.history.length - 1})">View</button></div></div>
+        </div>`;
+      }
+      const d = daysUntil(it.due);
+      return `<div class="item ${st}">
+        <div class="bar"></div>
+        <div>
+          <h3>${esc(it.name)}</h3>
+          <div class="meta">
+            ${it.cat ? `<span class="tag">${esc(it.cat)}</span>` : ''}
+            <span>🔁 ${repText(it.rep)}</span>
+            ${it.vendor ? `<span>📞 ${esc(it.vendor)}</span>` : ''}
+            ${it.cost ? `<span>💲 ${esc(it.cost)}</span>` : ''}
+          </div>
+          ${it.notes ? `<div class="notes">${esc(it.notes)}</div>` : ''}
+        </div>
+        <div class="right">
+          <span class="pill">${whenText(d)}</span>
+          <div class="due">${nice(it.due)}</div>
+          <div class="actions">
+            <button class="primary" onclick="openDone('${it.id}')">✓ Done</button>
+            <button onclick="openEdit('${it.id}')">✏ Edit</button>
+          </div>
+        </div>
+      </div>`;
+    }).join('');
+  }
+
+  renderCalendar();
+  renderKiv();
+  renderDetail();
+
+  // backup reminder
+  const last = localStorage.getItem(BACKUP_KEY);
+  const b = $('backupBanner');
+  if (!token() && db.items.length && (!last || daysUntil(last) < -30)) {
+    b.style.display = 'block';
+    b.innerHTML = `💾 ${last ? 'Your last backup was more than a month ago.' : 'You haven\'t saved a backup yet.'}
+      Your list is stored in this browser only – <a href="#" onclick="exportData();return false">save a backup file now</a>.`;
+  } else b.style.display = 'none';
+}
+// ---------- calendar ----------
+let viewY = today().getFullYear(), viewM = today().getMonth();
+
+// every event between two dates: each done record (crossed out, on the date it was due) + the open next date.
+// Each date is stored on its own – changing one never shifts the others.
+function eventsBetween(from, to) {
+  const out = [];
+  db.items.forEach(it => {
+    (it.history || []).forEach((h, i) => { if (h.wasDue >= from && h.wasDue <= to) out.push({ it, date: h.wasDue, kind: 'done', h: i }); });
+    if (it.due && it.due >= from && it.due <= to) out.push({ it, date: it.due, kind: status(it) });
+  });
+  return out;
+}
+
+function renderCalendar() {
+  const first = new Date(viewY, viewM, 1);
+  $('calTitle').textContent = first.toLocaleDateString('en-SG', { month: 'long', year: 'numeric' });
+  const start = new Date(first); start.setDate(1 - first.getDay()); // weeks start Sunday
+  const end = new Date(start); end.setDate(start.getDate() + 41);
+  const byDay = {};
+  eventsBetween(iso(start), iso(end)).forEach(e => (byDay[e.date] = byDay[e.date] || []).push(e));
+  const todayIso = iso(today());
+  let html = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'].map(d => `<div class="dow">${d}</div>`).join('');
+  for (let i = 0; i < 42; i++) {
+    const d = new Date(start); d.setDate(start.getDate() + i);
+    const ds = iso(d);
+    const evs = (byDay[ds] || []).map(e => {
+      const isDone = e.kind === 'done';
+      const tip = isDone ? 'Done on ' + nice(e.it.history[e.h].done) : whenText(daysUntil(e.date));
+      return `<button class="ev ${e.kind}" data-id="${e.it.id}" data-h="${isDone ? e.h : ''}" title="${esc(e.it.name)} – ${tip}" onclick="event.stopPropagation();openPick('${e.it.id}'${isDone ? ',' + e.h : ''})">${isDone ? '✓ ' : ''}${esc(e.it.name)}</button>`;
+    }).join('');
+    html += `<div class="day${d.getMonth() !== viewM ? ' other' : ''}${ds === todayIso ? ' today' : ''}" onclick="openEdit(null,'${ds}')"><span class="num">${d.getDate()}</span>${evs}</div>`;
+  }
+  $('calGrid').innerHTML = html;
+}
+
+let pickId = null;
+// Selecting an item opens a details + notes column beside the calendar.
+// pickH = index into history when a crossed-out (done) entry was clicked.
+let pickH = null;
+function openPick(id, hIdx) {
+  if (noteEditing && !confirm('You have unsaved note changes. Discard them?')) return;
+  showNoteEditor(false);
+  pickId = id; pickH = hIdx ?? null;
+  const it = db.items.find(i => i.id === id);
+  const date = pickH != null ? it.history[pickH].wasDue : it.due;
+  if (date) { viewY = parse(date).getFullYear(); viewM = parse(date).getMonth(); }
+  showTab('cal');
+  render();
+  $('side').scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+}
+function closePick() {
+  if (noteEditing && !confirm('You have unsaved note changes. Discard them?')) return;
+  showNoteEditor(false); pickId = null; pickH = null; render(); }
+
+function renderDetail() {
+  const it = pickId && db.items.find(i => i.id === pickId);
+  if (!it) pickId = null;
+  $('calView').classList.toggle('has-detail', !!it);
+  document.querySelectorAll('.ev').forEach(b => b.classList.toggle('sel', !!it && b.dataset.id === pickId && b.dataset.h === String(pickH ?? '')));
+  if (!it) return;
+  const h = pickH != null ? it.history[pickH] : null;
+  const st = status(it);
+  $('dTitle').textContent = it.name;
+  $('dInfo').innerHTML = `
+    ${h ? `<div><span class="pill" style="background:var(--greybg);color:var(--muted)">✓ Done on ${nice(h.done)}</span></div>
+           <div><b>Was due:</b> ${nice(h.wasDue)}${h.note ? `<br><b>Note:</b> ${esc(h.note)}` : ''}</div>` : ''}
+    <div class="${st}"><b>Next due:</b> ${it.due ? `${nice(it.due)}<br><span class="pill">${whenText(daysUntil(it.due))}</span>` : 'none – completed'}</div>
+    ${it.rep ? `<div><b>Usually:</b> ${repText(it.rep).toLowerCase()}</div>` : ''}
+    ${it.cat ? `<div><b>Category:</b> ${esc(it.cat)}</div>` : ''}
+    ${it.vendor ? `<div><b>Vendor:</b> ${esc(it.vendor)}</div>` : ''}
+    ${it.cost ? `<div><b>Cost:</b> ${esc(it.cost)}</div>` : ''}`;
+  if (!noteEditing) {
+    $('noteView').textContent = it.notes || 'No notes yet.';
+    $('noteView').classList.toggle('empty', !it.notes);
+  }
+  // undo is only offered on the most recent done entry
+  $('pickUndo').style.display = h && pickH === it.history.length - 1 ? '' : 'none';
+  $('pickDone').style.display = $('doneCheckRow').style.display = it.due && !h ? '' : 'none';
+  const sel = pickId + '|' + pickH + '|' + it.due;
+  if ($('doneCheck').dataset.for !== sel) { $('doneCheck').checked = false; $('doneCheck').dataset.for = sel; }
+  $('pickDone').disabled = !$('doneCheck').checked;
+  $('pickEdit').textContent = it.due ? '✏ Edit / change date' : '✏ Edit';
+  $('dHist').innerHTML = it.history?.length
+    ? `<h4>History</h4><ul class="history">${[...it.history].reverse().map(x =>
+        `<li>Done ${nice(x.done)}${x.note ? ' – ' + esc(x.note) : ''}</li>`).join('')}</ul>` : '';
+}
+// notes are read-only until "Edit notes" is pressed, so they can't be wiped by accident
+let noteEditing = false;
+function showNoteEditor(on) {
+  noteEditing = on;
+  $('noteView').style.display = on ? 'none' : '';
+  $('noteEdit').style.display = on ? 'none' : '';
+  $('noteEditor').style.display = on ? '' : 'none';
+}
+$('noteEdit').onclick = () => {
+  const it = db.items.find(i => i.id === pickId); if (!it) return;
+  $('dNotes').value = it.notes || '';
+  showNoteEditor(true); $('dNotes').focus();
+};
+$('noteCancel').onclick = () => { showNoteEditor(false); renderDetail(); };
+$('noteSave').onclick = () => {
+  const it = db.items.find(i => i.id === pickId); if (!it) return;
+  const v = $('dNotes').value.trim();
+  if (it.notes && !v && !confirm('This will delete all the notes for this item. Are you sure?')) return;
+  it.notes = v; save();
+  showNoteEditor(false); render();
+};
+$('backBtn').onclick = closePick;
+$('pickUndo').onclick = () => {
+  const it = db.items.find(i => i.id === pickId);
+  const h = it.history[it.history.length - 1];
+  if (!confirm(`Undo "done" for ${it.name}? It goes back to being due ${nice(h.wasDue)}.`)) return;
+  it.history.pop();
+  it.due = h.wasDue; pickH = null;
+  save(); render();
+};
+$('pickEdit').onclick = () => openEdit(pickId);
+// Mark done needs the tick-box first, so it can't be pressed by accident
+$('doneCheck').onchange = () => { $('pickDone').disabled = !$('doneCheck').checked; };
+$('pickDone').onclick = () => { if ($('doneCheck').checked) openDone(pickId); };
+
+$('prevM').onclick = () => { if (--viewM < 0) { viewM = 11; viewY--; } renderCalendar(); };
+$('nextM').onclick = () => { if (++viewM > 11) { viewM = 0; viewY++; } renderCalendar(); };
+$('todayM').onclick = () => { viewY = today().getFullYear(); viewM = today().getMonth(); renderCalendar(); };
+function showTab(t) {
+  [['cal', 'calView', 'tabCal'], ['kiv', 'kivView', 'tabKiv'], ['list', 'listView', 'tabList']].forEach(([k, view, tab]) => {
+    $(view).style.display = k === t ? '' : 'none';
+    $(tab).classList.toggle('on', k === t);
+  });
+}
+$('tabCal').onclick = () => showTab('cal');
+$('tabKiv').onclick = () => showTab('kiv');
+$('tabList').onclick = () => showTab('list');
+
+// ---------- KIV (keep in view): undated items, not on the calendar ----------
+function renderKiv() {
+  $('tabKiv').textContent = `📝 KIV${db.kiv.length ? ` (${db.kiv.length})` : ''}`;
+  const kivs = [...db.kiv].sort((a, b) => (b.added || '').localeCompare(a.added || '') || b.id.localeCompare(a.id));
+  $('kivList').innerHTML = kivs.length ? kivs.map(k => `<div class="kiv">
+      <div class="k-main">
+        <h3>${esc(k.name)}</h3>
+        ${k.notes ? `<div class="notes">${esc(k.notes)}</div>` : ''}
+        <small>Added ${nice(k.added)}</small>
+      </div>
+      <div class="actions">
+        <button onclick="kivToCalendar('${k.id}')" title="Give it a date and move it onto the calendar">📅 Put on calendar</button>
+        <button onclick="openKiv('${k.id}')">✏ Edit</button>
+      </div>
+    </div>`).join('')
+    : `<div class="empty">Nothing kept in view yet. Type something above and press <b>+ Add</b>.</div>`;
+}
+function addKiv() {
+  const name = $('kivName').value.trim(); if (!name) return $('kivName').focus();
+  db.kiv.unshift({ id: uid(), name, notes: '', added: iso(today()) });
+  $('kivName').value = '';
+  save(); render();
+}
+$('kivAddBtn').onclick = addKiv;
+$('kivName').onkeydown = e => { if (e.key === 'Enter') addKiv(); };
+let kivId = null;
+function openKiv(id) {
+  kivId = id;
+  const k = db.kiv.find(x => x.id === id);
+  $('kName').value = k.name; $('kNotes').value = k.notes || '';
+  $('kivDlg').showModal();
+}
+$('kivForm').onsubmit = () => {
+  const k = db.kiv.find(x => x.id === kivId);
+  k.name = $('kName').value.trim(); k.notes = $('kNotes').value.trim();
+  save(); render();
+};
+$('kivDelete').onclick = () => {
+  const k = db.kiv.find(x => x.id === kivId);
+  if (!confirm(`Delete "${k.name}"? This can't be undone.`)) return;
+  db.kiv = db.kiv.filter(x => x.id !== kivId);
+  save(); $('kivDlg').close(); render();
+};
+// opens the normal Add form pre-filled; the KIV entry is removed only once that form is saved
+let kivMoveId = null;
+function kivToCalendar(id) {
+  const k = db.kiv.find(x => x.id === id);
+  openEdit(null, '', { name: k.name, notes: k.notes });
+  kivMoveId = id;
+  $('editTitle').textContent = 'Put on calendar – pick a date';
+  $('fDue').focus();
+}
+
+function clearFilters() { filter = ''; $('search').value = ''; $('catFilter').value = ''; render(); }
+
+// ---------- add / edit ----------
+let editingId = null;
+function openEdit(id, date, prefill) {
+  kivMoveId = null;
+  if (noteEditing && !confirm('You have unsaved note changes. Discard them?')) return;
+  showNoteEditor(false); renderDetail();
+  editingId = id || null;
+  const it = id ? db.items.find(i => i.id === id) : { name: '', cat: '', due: date || '', rep: 0, warn: 30, vendor: '', cost: '', notes: '', history: [], ...prefill };
+  $('editTitle').textContent = id ? 'Edit item' : 'Add item';
+  $('templateBox').style.display = id ? 'none' : '';
+  $('deleteBtn').style.display = id ? '' : 'none';
+  $('fName').value = it.name; $('fCat').value = it.cat; $('fDue').value = it.due;
+  setSelect($('fRepeat'), it.rep); setSelect($('fWarn'), it.warn);
+  $('fVendor').value = it.vendor; $('fCost').value = it.cost; $('fNotes').value = it.notes;
+  $('historyBox').innerHTML = it.history?.length
+    ? `<label>History</label><ul class="history">${[...it.history].reverse().map(h =>
+        `<li>Done ${nice(h.done)} (was due ${nice(h.wasDue)})${h.note ? ' – ' + esc(h.note) : ''}</li>`).join('')}</ul>` : '';
+  $('editDlg').showModal();
+  if (!id) $('fName').focus();
+}
+function setSelect(sel, val) {
+  val = String(val);
+  if (![...sel.options].some(o => o.value === val)) {
+    const o = document.createElement('option'); o.value = val;
+    o.textContent = sel.id === 'fRepeat' ? repText(+val) : `${val} days before`;
+    sel.appendChild(o);
+  }
+  sel.value = val;
+}
+$('templates').innerHTML = TEMPLATES.map((t, i) => `<button type="button" data-i="${i}">${t.name}</button>`).join('');
+$('templates').onclick = e => {
+  const t = TEMPLATES[e.target.dataset.i]; if (!t) return;
+  $('fName').value = t.name; $('fCat').value = t.cat;
+  setSelect($('fWarn'), t.warn); // repeat stays as chosen (default: none)
+  $('fDue').focus();
+};
+$('editForm').onsubmit = () => {
+  const data = {
+    name: $('fName').value.trim(), cat: $('fCat').value.trim(), due: $('fDue').value,
+    rep: +$('fRepeat').value, warn: +$('fWarn').value,
+    vendor: $('fVendor').value.trim(), cost: $('fCost').value.trim(), notes: $('fNotes').value.trim(),
+  };
+  if (editingId) Object.assign(db.items.find(i => i.id === editingId), data);
+  else db.items.push({ id: uid(), history: [], ...data });
+  if (kivMoveId) { db.kiv = db.kiv.filter(x => x.id !== kivMoveId); kivMoveId = null; }
+  save(); render();
+};
+$('cancelEdit').onclick = () => $('editDlg').close();
+$('deleteBtn').onclick = () => {
+  const it = db.items.find(i => i.id === editingId);
+  if (!confirm(`Delete "${it.name}"? This can't be undone.`)) return;
+  db.items = db.items.filter(i => i.id !== editingId);
+  save(); $('editDlg').close(); render();
+};
+
+// ---------- mark done ----------
+let doneId = null;
+function openDone(id) {
+  doneId = id;
+  const it = db.items.find(i => i.id === id);
+  $('doneTitle').textContent = `Done: ${it.name}`;
+  $('dDate').value = iso(today());
+  $('dNote').value = '';
+  if (it.rep) {
+    $('dNext').value = addMonths(it.due, it.rep);
+    $('dHint').textContent = `Suggested: ${repText(it.rep).toLowerCase()} after the old due date. Change it freely – you can also move it again later.`;
+    $('dQuick').innerHTML = `<button type="button" onclick="$('dNext').value=addMonths($('dDate').value,${it.rep})">Count from date done instead</button>`;
+  } else {
+    $('dNext').value = '';
+    $('dHint').textContent = 'If this comes up again, pick the next date. Leave blank if it is finished.';
+    $('dQuick').innerHTML = '';
+  }
+  $('doneDlg').showModal();
+}
+$('doneForm').onsubmit = () => {
+  const it = db.items.find(i => i.id === doneId);
+  it.history = it.history || [];
+  it.history.push({ done: $('dDate').value, wasDue: it.due, note: $('dNote').value.trim() });
+  it.due = $('dNext').value; // blank = completed; it stays on the calendar crossed out
+  save(); render();
+};
+$('cancelDone').onclick = () => $('doneDlg').close();
+
+// ---------- backup ----------
+function download(name, text, type) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([text], { type }));
+  a.download = name; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+function exportData() {
+  download(`renewals-backup-${iso(today())}.json`, JSON.stringify(db, null, 2), 'application/json');
+  localStorage.setItem(BACKUP_KEY, iso(today()));
+  render();
+}
+$('exportBtn').onclick = exportData;
+$('importBtn').onclick = () => $('importFile').click();
+$('importFile').onchange = async e => {
+  const f = e.target.files[0]; if (!f) return;
+  try {
+    const d = JSON.parse(await f.text());
+    if (!Array.isArray(d.items)) throw 0;
+    if (!confirm(`Replace your current list (${db.items.length} items) with the backup (${d.items.length} items)?`)) return;
+    if (!Array.isArray(d.kiv)) d.kiv = [];
+    d.deleted = { ...(d.deleted || {}) };
+    db = d; save(); render(); // items not in the backup are recorded as deleted, so this syncs as a true restore
+  } catch { alert('That file is not a valid backup.'); }
+  e.target.value = '';
+};
+
+// ---------- sync (private GitHub repo renewals001/data) ----------
+const SYNC_URL = 'https://api.github.com/repos/renewals001/data';
+const FILE_URL = SYNC_URL + '/contents/data.json';
+const TOKEN_KEY = 'renewals_sync_token';
+const token = () => localStorage.getItem(TOKEN_KEY);
+let syncTimer = null, syncing = false, syncAgain = false, lastSync = null, syncState = 'off';
+
+function gh(url, method = 'GET', body) {
+  return fetch(url, {
+    method, cache: 'no-store',
+    headers: { Authorization: 'Bearer ' + token(), Accept: 'application/vnd.github+json' },
+    body: body && JSON.stringify(body),
+  });
+}
+function b64enc(str) {
+  const bytes = new TextEncoder().encode(str); let bin = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(bin);
+}
+function b64dec(b64) { return new TextDecoder().decode(Uint8Array.from(atob(b64.replace(/\s/g, '')), c => c.charCodeAt(0))); }
+
+function mergeDb(a, b) {
+  const deleted = { ...(b.deleted || {}) };
+  Object.entries(a.deleted || {}).forEach(([id, t]) => { deleted[id] = Math.max(t, deleted[id] || 0); });
+  const mergeList = (la = [], lb = []) => {
+    const m = new Map();
+    [...lb, ...la].forEach(x => { const cur = m.get(x.id); if (!cur || (x.updated || 0) >= (cur.updated || 0)) m.set(x.id, x); });
+    return [...m.values()].filter(x => !(deleted[x.id] >= (x.updated || 0))).sort((x, y) => x.id.localeCompare(y.id));
+  };
+  return { version: 1, items: mergeList(a.items, b.items), kiv: mergeList(a.kiv, b.kiv), deleted };
+}
+const canon = d => JSON.stringify(mergeDb(d, {}));
+
+function scheduleSync() {
+  if (!token()) return;
+  clearTimeout(syncTimer);
+  syncTimer = setTimeout(syncNow, 1500);
+  setSync('busy');
+}
+async function syncNow() {
+  if (!token()) return;
+  if (syncing) { syncAgain = true; return; }
+  syncing = true; setSync('busy');
+  try {
+    for (let attempt = 0; attempt < 4; attempt++) {
+      const r = await gh(FILE_URL);
+      let remote = null, sha;
+      if (r.ok) { const j = await r.json(); sha = j.sha; remote = JSON.parse(b64dec(j.content)); }
+      else if (r.status !== 404) throw r;
+      const merged = mergeDb(db, remote || {});
+      if (canon(db) !== JSON.stringify(merged)) {      // the other device had changes: bring them in
+        db = merged; resnap(); localStorage.setItem(KEY, JSON.stringify(db)); render();
+      }
+      if (remote && canon(remote) === JSON.stringify(merged)) break; // nothing new to upload
+      const put = await gh(FILE_URL, 'PUT', { message: 'sync', content: b64enc(JSON.stringify(merged, null, 1)), ...(sha ? { sha } : {}) });
+      if (put.ok) break;
+      if (put.status === 409 || put.status === 422) continue; // the other device saved at the same moment: merge again
+      throw put;
+    }
+    lastSync = new Date(); setSync('ok');
+  } catch (e) {
+    setSync(e && (e.status === 401 || e.status === 403 || e.status === 404) ? 'auth' : 'offline');
+  }
+  syncing = false;
+  if (syncAgain) { syncAgain = false; syncNow(); }
+}
+function setSync(st) {
+  syncState = token() ? st : 'off';
+  const b = $('syncBtn');
+  const t = lastSync ? lastSync.toLocaleTimeString('en-SG', { hour: 'numeric', minute: '2-digit' }) : '';
+  const map = {
+    off: ['☁ Set up sync', ''], busy: ['☁ Syncing…', ''], ok: [`☁ Synced ${t}`, 'ok'],
+    offline: ['⚠ Offline – will sync later', 'warn'], auth: ['⚠ Sync key not working', 'bad'],
+  };
+  b.textContent = map[syncState][0]; b.className = 'syncbtn ' + map[syncState][1];
+  $('saveWhere').textContent = token() ? 'Saved on this device and synced to your private storage.' : 'Saved on this device only.';
+  if ($('syncDlg').open) showSyncDlg();
+}
+function showSyncDlg() {
+  const on = !!token();
+  $('syncOff').style.display = $('connectBtn').style.display = on ? 'none' : '';
+  $('syncOn').style.display = $('syncNowBtn').style.display = $('disconnectBtn').style.display = on ? '' : 'none';
+  $('syncState').innerHTML = {
+    ok: `✅ This device is synced${lastSync ? ' (last at ' + lastSync.toLocaleTimeString('en-SG', { hour: 'numeric', minute: '2-digit' }) + ')' : ''}.`,
+    busy: '☁ Syncing…', offline: '⚠ Can\'t reach GitHub right now. Your changes are safe on this device and will sync when you\'re back online.',
+    auth: '⚠ The sync key isn\'t working any more (it may have expired or been cancelled). Disconnect, then connect again with a new key.',
+    off: '',
+  }[syncState] || '';
+  if (!$('syncDlg').open) $('syncDlg').showModal();
+}
+$('syncBtn').onclick = () => { $('tokenIn').value = ''; $('syncMsg').textContent = ''; showSyncDlg(); };
+$('connectBtn').onclick = async () => {
+  const t = $('tokenIn').value.trim();
+  if (!t) return $('tokenIn').focus();
+  $('syncMsg').textContent = 'Checking the key…';
+  try {
+    const r = await fetch(SYNC_URL, { cache: 'no-store', headers: { Authorization: 'Bearer ' + t, Accept: 'application/vnd.github+json' } });
+    if (!r.ok) { $('syncMsg').innerHTML = '❌ That key doesn\'t work. Check it was made for <b>renewals001</b> → <b>data</b> with <b>Contents: Read and write</b>.'; return; }
+  } catch { $('syncMsg').textContent = '❌ Can\'t reach GitHub. Check the internet connection and try again.'; return; }
+  localStorage.setItem(TOKEN_KEY, t);
+  $('tokenIn').value = '';
+  await syncNow(); render();
+};
+$('syncNowBtn').onclick = () => syncNow();
+$('disconnectBtn').onclick = () => {
+  if (!confirm('Disconnect this device? Your items stay here and in your private storage; this device just stops syncing until you paste the key again.')) return;
+  localStorage.removeItem(TOKEN_KEY); setSync('off'); render();
+};
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') syncNow(); });
+window.addEventListener('online', () => syncNow());
+setInterval(() => { if (document.visibilityState === 'visible') syncNow(); }, 60000);
+
+// ---------- wiring ----------
+$('addBtn').onclick = () => openEdit();
+$('search').oninput = render;
+$('catFilter').onchange = render;
+$('showAll').onclick = clearFilters;
+document.querySelectorAll('.tile').forEach(t => t.onclick = () => { filter = filter === t.dataset.f ? '' : t.dataset.f; render(); });
+render();
+setSync(token() ? 'busy' : 'off');
+syncNow();
+</script>
+</body>
+</html>
